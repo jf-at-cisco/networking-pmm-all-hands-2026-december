@@ -193,7 +193,7 @@ function renderAnswerReview(qIndex, answers) {
       const credit = answerCredit(qIndex, uid, response.answer, key);
       if (credit === 1) team.right++;
       else if (credit === 0.5) team.partial++;
-    }
+    
   });
   TEAM_NAMES.forEach((teamName) => {
     const data = counts.get(teamName); if (!data.people) return;
