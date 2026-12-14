@@ -11,6 +11,9 @@
           "phase": { ".validate": "newData.isString() && (newData.val() === 'lobby' || newData.val() === 'board' || newData.val() === 'ready' || newData.val() === 'question' || newData.val() === 'reveal' || newData.val() === 'finished')" },
           "currentQuestion": { ".validate": "newData.isString() && newData.val().matches(/^-1$|^[0-9]{1,2}$/)" },
           "createdAt": { ".validate": "newData.isNumber()" },
+          "scores": {
+            "$team": { ".validate": "newData.isNumber()" }
+          },
           "players": {
             "$uid": {
               ".write": "auth != null && (auth.uid === root.child('rooms').child($room).child('state').child('hostUid').val() || (auth.uid === $uid && !data.exists() && newData.child('team').val() === ''))",
