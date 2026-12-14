@@ -337,7 +337,7 @@ function renderRoom() {
   renderGame();
 }
 async function createRoom() {
-  if (!db || !user) return;
+  if (!db || !user) throw new Error("Firebase sign-in isn't ready yet");
   host = true; roomCode = randomCode(); answerKey = {};
   const scores = Object.fromEntries(TEAM_NAMES.map((team) => [team, 0]));
   await set(ref(db, statePath()), { hostUid: user.uid, phase: "lobby", currentQuestion: "-1", createdAt: Date.now(), players: {}, scores });
@@ -379,9 +379,12 @@ async function boot() {
     const credential = await signInAnonymously(auth); user = credential.user;
     const params = new URLSearchParams(location.search); const initialCode = params.get("room");
     if (initialCode) $("room-code").value = initialCode.toUpperCase();
-  } catch { notice("The game service isn't ready yet. Ask the host to check the Firebase setup."); }
+  } catch (error) { console.error("Firebase setup failed", error); notice("The game service isn't ready yet. Ask the host to check the Firebase setup."); }
 }
-$("host-button").addEventListener("click", () => createRoom().catch(() => notice("Couldn't open a room. Check the Firebase setup.")));
+$("host-button").addEventListener("click", () => createRoom().catch((error) => {
+  console.error("Room creation failed", error);
+  notice(`Couldn't open a room: ${error?.code || error?.message || "check the Firebase setup"}.`);
+}));
 $("join-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const code = $("room-code").value.toUpperCase();

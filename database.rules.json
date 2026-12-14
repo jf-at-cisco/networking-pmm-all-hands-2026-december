@@ -6,7 +6,7 @@
         "state": {
           ".read": "auth != null",
           ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid) || data.child('hostUid').val() === auth.uid)",
-          ".validate": "newData.hasChildren(['hostUid', 'phase', 'currentQuestion', 'createdAt', 'players', 'scores'])",
+          ".validate": "newData.hasChildren(['hostUid', 'phase', 'currentQuestion', 'createdAt', 'scores'])",
           "hostUid": { ".validate": "newData.isString() && newData.val().length > 0" },
           "phase": { ".validate": "newData.isString() && (newData.val() === 'lobby' || newData.val() === 'board' || newData.val() === 'ready' || newData.val() === 'question' || newData.val() === 'reveal' || newData.val() === 'finished')" },
           "currentQuestion": { ".validate": "newData.isString() && (newData.val() === '-1' || newData.val().matches(/^[0-9]{1,2}$/))" },
