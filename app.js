@@ -84,6 +84,23 @@ function renderRoster(players = {}) {
     roster.append(make("span", "roster-chip", label));
   });
 }
+function renderPlayerTeam() {
+  const banner = $("player-team-banner");
+  const player = host ? null : room?.players?.[user?.uid];
+  banner.hidden = !player?.team;
+  banner.textContent = player?.team ? `❄ You’re on ${player.team}` : "";
+}
+function renderQuestionTeam() {
+  const panel = $("question-team");
+  const mine = host ? null : room?.players?.[user?.uid];
+  panel.hidden = !mine?.team;
+  if (!mine?.team) return;
+  const members = $("question-team-members");
+  members.replaceChildren();
+  Object.entries(room.players || {}).filter(([, player]) => player.team === mine.team).forEach(([uid, player]) => {
+    members.append(make("span", "roster-chip own-team-chip", uid === user.uid ? `${player.nickname} (you)` : player.nickname));
+  });
+}
 function renderLobby() {
   show("lobby");
   $("room-label").textContent = roomCode;
@@ -103,8 +120,6 @@ function renderLobby() {
     $("join-qr").src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(joinUrl)}`;
   }
   const mine = room.players?.[user.uid];
-  $("team-badge").hidden = !mine?.team;
-  if (mine?.team) $("team-badge").textContent = `You're on ${mine.team}`;
   const ownTeam = mine?.team || "";
   $("my-team-panel").hidden = !ownTeam;
   if (ownTeam) {
@@ -297,7 +312,7 @@ function renderBoard() {
 }
 function renderGame() {
   const qIndex = Number(room.currentQuestion);
-  const q = QUESTIONS[qIndex]; if (!q) { show("finished"); renderScoreboard($("final-scoreboard"), room.scores || {}); $("clear-finished").hidden = !host; return; }
+  const q = QUESTIONS[qIndex]; if (!q) { show("finished"); renderScoreboard($("final-scoreboard"), room.scores || {}); $("export-results").hidden = !host; $("clear-finished").hidden = !host; return; }
   show("game"); $("game").classList.toggle("movie-mode", q.type === "movieFact"); $("game").classList.toggle("music-mode", q.type === "music"); $("game-room").textContent = roomCode;
   $("round-label").textContent = q.round;
   $("question-count").textContent = `QUESTION ${q.questionInRound + 1} OF 5 · ${q.points} POINTS`;
@@ -312,6 +327,7 @@ function renderGame() {
     display.append(image);
     art.append(display);
   }
+  renderQuestionTeam();
   renderScoreboard($("host-scoreboard"), room.scores || {});
   $("host-scoreboard").hidden = !host;
   const answers = currentAnswers(); const count = Object.keys(answers).length;
@@ -335,8 +351,9 @@ function renderGame() {
 }
 function renderRoom() {
   notice("");
+  renderPlayerTeam();
   if (room.phase === "lobby") { renderLobby(); return; }
-  if (room.phase === "finished") { show("finished"); renderScoreboard($("final-scoreboard"), room.scores || {}); $("clear-finished").hidden = !host; return; }
+  if (room.phase === "finished") { show("finished"); renderScoreboard($("final-scoreboard"), room.scores || {}); $("export-results").hidden = !host; $("clear-finished").hidden = !host; return; }
   if (!host && !room.players?.[user.uid]) { renderLobby(); return; }
   if (room.phase === "board") { renderBoard(); return; }
   renderGame();
@@ -384,6 +401,59 @@ async function clearRoom() {
   await remove(ref(db, roomPath()));
 }
 
+function csvCell(value) {
+  let text = String(value ?? "");
+  // Prefix formula-like values so player-entered text cannot run as a spreadsheet formula.
+  if (/^[\u0000-\u0020]*[=+\-@]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+async function exportResults() {
+  if (!host || !user || !roomCode) return;
+  const current = (await get(ref(db, statePath()))).val();
+  if (!current || current.hostUid !== user.uid || current.phase !== "finished") {
+    notice("Only the host can export results after the game has ended.");
+    return;
+  }
+  const players = current.players || {};
+  const answersByQuestion = await Promise.all(QUESTIONS.map(async (_, index) => {
+    const snap = await get(ref(db, `${roomPath()}/answers/${index}`));
+    return snap.val() || {};
+  }));
+  const columns = ["Team", "Team roster", "Final team score", "Player"];
+  const partsByQuestion = QUESTIONS.map((q) => q.type === "music"
+    ? [["Song", "song"], ["Artist", "artist"]]
+    : q.type === "movieFact"
+      ? [["Movie", "movie"], ["Fact", "fact"]]
+      : [["Answer", "answer"]]);
+  QUESTIONS.forEach((q, index) => {
+    partsByQuestion[index].forEach(([label]) => {
+      columns.push(`${q.round} · Q${q.questionInRound} · ${q.points} points · ${label}`);
+    });
+  });
+  const rows = [columns];
+  const playerEntries = Object.entries(players).filter(([, player]) => TEAM_NAMES.includes(player.team));
+  for (const [uid, player] of playerEntries) {
+    const teammates = playerEntries.filter(([, other]) => other.team === player.team).map(([, other]) => other.nickname);
+    const row = [player.team, teammates.join(" | "), current.scores?.[player.team] || 0, player.nickname];
+    QUESTIONS.forEach((_, index) => {
+      const response = Object.hasOwn(answersByQuestion[index], uid) ? answersByQuestion[index][uid] : {};
+      partsByQuestion[index].forEach(([, field]) => row.push(response?.[field] || ""));
+    });
+    rows.push(row);
+  }
+  const csv = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
+  const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `pmm-trivia-${roomCode.toLowerCase()}-results.csv`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  notice("Team rosters, final scores, and submitted answers exported.");
+}
+
 async function boot() {
   const config = window.FIREBASE_CONFIG;
   if (!config || !config.apiKey || config.apiKey.includes("PASTE_")) {
@@ -414,6 +484,15 @@ $("nickname-form").addEventListener("submit", (e) => { e.preventDefault(); joinR
 $("shuffle-button").addEventListener("click", () => shuffleTeams().catch(() => notice("Couldn't shuffle teams. Please try again.")));
 $("clear-button").addEventListener("click", () => clearRoom().catch(() => notice("Couldn't clear the room. Please try again.")));
 $("clear-finished").addEventListener("click", () => clearRoom().catch(() => notice("Couldn't clear the room. Please try again.")));
+$("export-results").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  const label = button.textContent;
+  button.textContent = "Preparing your results…";
+  try { await exportResults(); }
+  catch { notice("Couldn't export the results. Please try again."); }
+  finally { button.disabled = false; button.textContent = label; }
+});
 $("answer-key-file").addEventListener("change", async (event) => {
   const file = event.target.files?.[0]; if (!file) return;
   try {

@@ -8,11 +8,12 @@
   <title>PMM Trivia: Sleigh the Competitive Landscape</title>
   <link rel="stylesheet" href="styles.css">
   <script src="firebase-config.js"></script>
-  <script type="module" src="app.js?v=5"></script>
+  <script type="module" src="app.js?v=6"></script>
 </head>
 <body>
   <main class="shell">
     <header class="brand"><span class="signal">❄</span><span>PMM TRIVIA</span><span class="signal">✦</span></header>
+    <div id="player-team-banner" class="player-team-banner" hidden aria-live="polite"></div>
     <section id="notice" class="notice" role="status" aria-live="polite" hidden></section>
 
     <section id="home" class="panel home-panel">
@@ -39,7 +40,6 @@
       <form id="nickname-form" class="nickname-form" hidden>
         <label for="nickname">First and last name</label><div class="join-row"><input id="nickname" maxlength="50" autocomplete="name" placeholder="e.g. Alex Rivera"><button class="button primary" type="submit">Join room</button></div>
       </form>
-      <div id="team-badge" class="team-badge" hidden></div>
       <div id="my-team-panel" class="my-team-panel" hidden aria-live="polite">
         <div class="eyebrow">YOUR TEAM</div>
         <h3 id="my-team-name"></h3>
@@ -70,6 +70,7 @@
       <div id="host-scoreboard" class="scoreboard" hidden></div>
       <div id="question-card" class="question-card">
         <div id="question-count" class="question-count"></div><p id="question-pitch" class="marketing-pitch" hidden></p><h2 id="question-text" class="movie-prompt"></h2><p id="question-subtext" class="question-subtext movie-prompt" hidden></p><div id="question-art" class="question-art" hidden></div>
+        <div id="question-team" class="question-team" hidden><div class="eyebrow">YOUR TEAM</div><div id="question-team-members" class="roster"></div></div>
         <div id="options" class="options"></div>
         <div id="question-feedback" class="feedback" aria-live="polite"></div>
       </div>
@@ -83,6 +84,7 @@
     <section id="finished" class="panel" hidden>
       <div class="eyebrow">THE SIGNAL IS IN</div><h2>Holiday champions!</h2><p class="muted">Thanks for playing. Your team's very scientific victory is recorded.</p>
       <div id="final-scoreboard" class="scoreboard"></div>
+      <button id="export-results" class="button primary" type="button" hidden>Export team lists, scores & answers</button>
       <button id="clear-finished" class="button secondary" type="button" hidden>End game & clear room</button>
       <p class="privacy-note">The host can clear this room when the game is over.</p>
     </section>

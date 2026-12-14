@@ -9,3 +9,9 @@
 .question-card.movie-question{background:rgba(11,21,56,.84);border:1px solid var(--line);border-radius:20px;box-shadow:0 16px 48px #050b2488;backdrop-filter:blur(8px);padding:clamp(20px,4vw,36px)}.movie-mode .marketing-pitch,.music-mode .marketing-pitch{max-width:740px;margin:0 auto 18px;padding:0;border:0;border-radius:0;background:transparent;color:#bfeef8;font-size:clamp(1rem,2vw,1.25rem);font-weight:700;font-style:italic;line-height:1.55;text-align:center;text-shadow:0 2px 14px #0a102c}.movie-question .question-count{margin:0 0 14px;text-align:center}.movie-prompt{margin:0 0 9px!important;color:var(--ink);font-size:clamp(1.1rem,2.2vw,1.35rem)!important;font-weight:700!important;line-height:1.4!important;text-align:center}.question-subtext{margin:0 0 22px;color:#f4f7ff;font-size:clamp(1.1rem,2.4vw,1.5rem);line-height:1.45;text-align:center}.movie-question .question-art{margin-top:18px}
 
 .panel.movie-mode{background:transparent;border-color:transparent;box-shadow:none;backdrop-filter:none}
+
+.player-team-banner{position:sticky;top:10px;z-index:10;width:fit-content;max-width:calc(100% - 20px);margin:12px auto 0;padding:10px 18px;border:1px solid #a7f3db88;border-radius:999px;background:rgba(20,67,63,.96);color:var(--mint);font-weight:850;text-align:center;box-shadow:0 8px 24px #050b2488;backdrop-filter:blur(10px)}
+.question-team{display:grid;gap:10px;margin:16px 0 20px;padding:14px 16px;border:1px solid #a7f3db55;border-radius:14px;background:#143c3a88}
+.question-team .eyebrow{margin:0}
+#export-results{margin:0 10px 12px 0}
+@media(max-width:620px){.player-team-banner{top:6px;max-width:100%;font-size:.9rem}.question-team{padding:12px}}
