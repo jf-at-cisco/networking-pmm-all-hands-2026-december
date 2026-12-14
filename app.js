@@ -7,9 +7,11 @@ const $ = (id) => document.getElementById(id);
 const sections = ["home", "lobby", "board", "game", "finished"];
 const TEAM_NAMES = ["Bright Lights, Secure Bytes", "Fa-la-la-LAN", "Merry, Bright & Quantum-Safe", "TLS the Season", "DNS and Chill"];
 let auth, db, user, roomCode = "", room = null, host = false, answerKey = {}, roomUnsubscribe = null;
+let answerUnsubscribe = null, hostDataUnsubscribe = null, answers = {}, hostData = {};
 const show = (name) => sections.forEach((id) => { $(id).hidden = id !== name; });
 const notice = (message = "") => { $("notice").textContent = message; $("notice").hidden = !message; };
 const roomPath = () => `rooms/${roomCode}`;
+const statePath = () => `${roomPath()}/state`;
 const safeCode = (v) => /^[A-Z0-9]{6}$/.test(v);
 
 function normalize(value) {
@@ -21,11 +23,11 @@ function matches(value, accepted) {
   return !!actual && (Array.isArray(accepted) ? accepted : [accepted]).some((item) => actual === normalize(item));
 }
 function isCorrect(qIndex, uid, component, value, accepted) {
-  const override = room.overrides?.[String(qIndex)]?.[uid]?.[component];
+  const override = hostData.overrides?.[String(qIndex)]?.[uid]?.[component];
   return typeof override === "boolean" ? override : matches(value, accepted);
 }
 function answerCredit(qIndex, uid, value, key) {
-  const override = room.overrides?.[String(qIndex)]?.[uid]?.answer;
+  const override = hostData.overrides?.[String(qIndex)]?.[uid]?.answer;
   if (typeof override === "boolean") return override ? 1 : 0;
   if (matches(value, key.answers)) return 1;
   if (matches(value, key.partialAnswers)) return 0.5;
@@ -43,12 +45,35 @@ function randomCode() {
   return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
 }
 function startListening() {
-  if (roomUnsubscribe) roomUnsubscribe();
-  roomUnsubscribe = onValue(ref(db, roomPath()), (snap) => {
+  roomUnsubscribe?.();
+  hostDataUnsubscribe?.();
+  roomUnsubscribe = onValue(ref(db, statePath()), (snap) => {
     room = snap.val();
-    if (!room) { roomUnsubscribe?.(); roomUnsubscribe = null; roomCode = ""; host = false; show("home"); notice("That room has ended or the code is no longer active."); return; }
+    if (!room) { roomUnsubscribe?.(); roomUnsubscribe = null; answerUnsubscribe?.(); answerUnsubscribe = null; roomCode = ""; host = false; show("home"); notice("That room has ended or the code is no longer active."); return; }
+    if (host && !hostDataUnsubscribe) {
+      hostDataUnsubscribe = onValue(ref(db, `${roomPath()}/host`), (hostSnap) => {
+        hostData = hostSnap.val() || {};
+        renderRoom();
+      }, () => notice("Couldn't load host-only scoring controls."));
+    }
+    syncAnswerListener();
     renderRoom();
   }, () => notice("Couldn't connect to the room. Check your connection and try again."));
+}
+function syncAnswerListener() {
+  const qIndex = Number(room?.currentQuestion);
+  const shouldListen = Number.isInteger(qIndex) && qIndex >= 0 && qIndex < QUESTIONS.length && room.phase !== "board" && room.phase !== "lobby" && room.phase !== "finished";
+  const key = shouldListen ? `${qIndex}:${host ? "host" : user.uid}` : "";
+  if (answerUnsubscribe?.key === key) return;
+  answerUnsubscribe?.(); answerUnsubscribe = null; answers = {};
+  if (!shouldListen) return;
+  const answerRef = ref(db, host ? `${roomPath()}/answers/${qIndex}` : `${roomPath()}/answers/${qIndex}/${user.uid}`);
+  const unsubscribe = onValue(answerRef, (snap) => {
+    answers = host ? (snap.val() || {}) : (snap.exists() ? { [user.uid]: snap.val() } : {});
+    renderRoom();
+  }, () => notice("Couldn't load answers for this question."));
+  unsubscribe.key = key;
+  answerUnsubscribe = unsubscribe;
 }
 function renderRoster(players = {}) {
   const roster = $("roster"); roster.replaceChildren();
@@ -106,7 +131,7 @@ function renderScoreboard(target, scores = {}) {
     target.append(chip);
   });
 }
-function currentAnswers() { return room.answers?.[String(room.currentQuestion)] || {}; }
+function currentAnswers() { return answers; }
 function gradeQuestion(qIndex, answers) {
   const q = QUESTIONS[qIndex]; const key = answerKey[String(qIndex)] || {};
   const buckets = new Map(TEAM_NAMES.map((team) => [team, { submitted: 0, first: 0, partial: 0, second: 0 }]));
@@ -140,6 +165,7 @@ function renderAnswerForm(q, phase) {
   const options = $("options"); options.replaceChildren();
   const feedback = $("question-feedback"); feedback.textContent = "";
   if (host) return;
+  const qIndex = Number(room.currentQuestion);
   const already = currentAnswers()[user.uid];
   if (phase !== "question") {
     feedback.textContent = phase === "reveal" ? "Answers are in — check the scoreboard." : "Waiting for the host to open this question.";
@@ -193,7 +219,7 @@ function renderAnswerReview(qIndex, answers) {
       const credit = answerCredit(qIndex, uid, response.answer, key);
       if (credit === 1) team.right++;
       else if (credit === 0.5) team.partial++;
-    
+    }
   });
   TEAM_NAMES.forEach((teamName) => {
     const data = counts.get(teamName); if (!data.people) return;
@@ -222,8 +248,8 @@ function renderAnswerReview(qIndex, answers) {
       const button = make("button", "text-button", credit === 0.5 ? "Award full credit" : correct ? "Mark incorrect" : "Accept answer");
       button.type = "button";
       button.addEventListener("click", async () => {
-        const path = `${roomPath()}/overrides/${qIndex}/${uid}/${component}`;
-        if (room.overrides?.[String(qIndex)]?.[uid]?.[component] === !correct) await remove(ref(db, path));
+        const path = `${roomPath()}/host/overrides/${qIndex}/${uid}/${component}`;
+        if (hostData.overrides?.[String(qIndex)]?.[uid]?.[component] === !correct) await remove(ref(db, path));
         else await set(ref(db, path), !correct);
       });
       entry.append(button); row.append(entry);
@@ -251,7 +277,7 @@ function renderBoard() {
       tile.disabled = !host || done;
       tile.setAttribute("aria-label", `${round.title}, ${q.points} points${done ? ", completed" : ""}`);
       if (host && !done) tile.addEventListener("click", async () => {
-        await update(ref(db, roomPath()), { currentQuestion: qIndex, phase: "ready" });
+        await update(ref(db, statePath()), { currentQuestion: String(qIndex), phase: "ready" });
       });
       column.append(tile);
     });
@@ -262,7 +288,7 @@ function renderBoard() {
     : (host ? "Choose the next open question." : "Watch the host choose a question.");
   const finish = $("finish-board");
   finish.hidden = !host || completeCount < QUESTIONS.length;
-  finish.onclick = async () => { if (host && completeCount === QUESTIONS.length) await update(ref(db, roomPath()), { phase: "finished" }); };
+  finish.onclick = async () => { if (host && completeCount === QUESTIONS.length) await update(ref(db, statePath()), { phase: "finished" }); };
 }
 function renderGame() {
   const qIndex = Number(room.currentQuestion);
@@ -292,11 +318,11 @@ function renderGame() {
     ctrl.textContent = room.phase === "question" ? "Reveal & review answers" : room.phase === "reveal" ? "Score & return to board" : "Open question";
     ctrl.onclick = async () => {
       if (room.phase === "question") {
-        await update(ref(db, roomPath()), { phase: "reveal" });
+        await update(ref(db, statePath()), { phase: "reveal" });
       } else if (room.phase === "reveal") {
         const scores = gradeQuestion(qIndex, answers);
-        await update(ref(db, roomPath()), { scores, phase: "board", [`completedQuestions/${qIndex}`]: true });
-      } else await update(ref(db, roomPath()), { phase: "question" });
+        await update(ref(db, statePath()), { scores, phase: "board", [`completedQuestions/${qIndex}`]: true });
+      } else await update(ref(db, statePath()), { phase: "question" });
     };
   }
   renderAnswerForm(q, room.phase);
@@ -313,17 +339,18 @@ function renderRoom() {
 async function createRoom() {
   if (!db || !user) return;
   host = true; roomCode = randomCode(); answerKey = {};
-  await set(ref(db, roomPath()), { hostUid: user.uid, phase: "lobby", currentQuestion: -1, createdAt: Date.now(), players: {}, answers: {}, scores: {} });
+  const scores = Object.fromEntries(TEAM_NAMES.map((team) => [team, 0]));
+  await set(ref(db, statePath()), { hostUid: user.uid, phase: "lobby", currentQuestion: "-1", createdAt: Date.now(), players: {}, scores });
   $("join-card").hidden = false; startListening();
 }
 async function joinRoom(code, nickname) {
   const normalized = String(code).toUpperCase().trim();
   if (!safeCode(normalized)) { notice("Enter the six-letter room code shown by the host."); return; }
   if (!/^[\p{L}\p{N} _-]{1,20}$/u.test(nickname.trim())) { notice("Use 1–20 letters, numbers, spaces, hyphens, or underscores for your nickname."); return; }
-  const snap = await get(ref(db, `rooms/${normalized}`));
+  const snap = await get(ref(db, `rooms/${normalized}/state`));
   if (!snap.exists() || snap.val().phase !== "lobby") { notice("That room isn't open. Check the code with the host."); return; }
   roomCode = normalized; host = false;
-  await set(ref(db, `${roomPath()}/players/${user.uid}`), { nickname: nickname.trim(), team: "", joinedAt: Date.now() });
+  await set(ref(db, `${statePath()}/players/${user.uid}`), { nickname: nickname.trim(), team: "", joinedAt: Date.now() });
   startListening();
 }
 async function shuffleTeams() {
@@ -334,7 +361,7 @@ async function shuffleTeams() {
   const changes = {};
   players.forEach(([uid], i) => { changes[`players/${uid}/team`] = TEAM_NAMES[i % TEAM_NAMES.length]; });
   changes.phase = "lobby";
-  await update(ref(db, roomPath()), changes);
+  await update(ref(db, statePath()), changes);
   $("start-button").hidden = !answerKeyReady();
 }
 async function clearRoom() {
@@ -360,7 +387,7 @@ $("join-form").addEventListener("submit", async (e) => {
   const code = $("room-code").value.toUpperCase();
   if (!safeCode(code)) { notice("Enter the six-letter room code shown by the host."); return; }
   try {
-    const snap = await get(ref(db, `rooms/${code}`));
+    const snap = await get(ref(db, `rooms/${code}/state`));
     if (!snap.exists() || snap.val().phase !== "lobby") { notice("That room isn't open. Check the code with the host."); return; }
     roomCode = code; host = false; startListening();
   } catch { notice("Couldn't find that room. Please try again."); }
@@ -382,7 +409,7 @@ $("answer-key-file").addEventListener("change", async (event) => {
 });
 $("start-button").addEventListener("click", async () => {
   if (!host || !answerKeyReady()) return;
-  await update(ref(db, roomPath()), { currentQuestion: -1, completedQuestions: {}, phase: "board" });
+  await update(ref(db, statePath()), { currentQuestion: "-1", completedQuestions: {}, phase: "board" });
 });
 $("copy-link").addEventListener("click", async () => {
   const link = `${location.origin}${location.pathname}?room=${roomCode}`;
