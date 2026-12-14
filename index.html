@@ -8,7 +8,7 @@
   <title>PMM Trivia: Sleigh the Competitive Landscape</title>
   <link rel="stylesheet" href="styles.css">
   <script src="firebase-config.js"></script>
-  <script type="module" src="app.js?v=4"></script>
+  <script type="module" src="app.js?v=5"></script>
 </head>
 <body>
   <main class="shell">
@@ -25,7 +25,7 @@
           <div class="join-row"><input id="room-code" maxlength="6" autocomplete="off" placeholder="6-letter code" aria-label="Room code"><button class="button secondary" type="submit">Join</button></div>
         </form>
       </div>
-      <div class="privacy-note">Use a nickname. No email or account details are collected.</div>
+      <div class="privacy-note">Your first and last name will be shown to everyone in the room. No email or account details are collected.</div>
     </section>
 
     <section id="lobby" class="panel" hidden>
@@ -37,7 +37,7 @@
         <div><strong>Scan to join</strong><p>Or enter code <b id="join-code-label"></b></p><button id="copy-link" class="text-button" type="button">Copy join link</button></div>
       </div>
       <form id="nickname-form" class="nickname-form" hidden>
-        <label for="nickname">Pick a nickname</label><div class="join-row"><input id="nickname" maxlength="20" autocomplete="nickname" placeholder="e.g. Pixel Penguin"><button class="button primary" type="submit">Join room</button></div>
+        <label for="nickname">First and last name</label><div class="join-row"><input id="nickname" maxlength="50" autocomplete="name" placeholder="e.g. Alex Rivera"><button class="button primary" type="submit">Join room</button></div>
       </form>
       <div id="team-badge" class="team-badge" hidden></div>
       <div id="my-team-panel" class="my-team-panel" hidden aria-live="polite">

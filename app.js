@@ -91,8 +91,13 @@ function renderLobby() {
   $("host-controls").hidden = !host;
   $("join-card").hidden = !host;
   $("nickname-form").hidden = host || !!room.players?.[user.uid];
-  $("lobby-title").textContent = host ? "Your holiday lobby is open" : "You're in the holiday lobby";
-  $("lobby-copy").textContent = host ? "Share the QR code. Shuffle teams when the people who are here have joined." : "Hang tight while the host gathers everyone and shuffles the teams.";
+  const lateJoin = !host && room.phase !== "lobby";
+  $("lobby-title").textContent = host ? "Your holiday lobby is open" : lateJoin ? "Join the game in progress" : "You're in the holiday lobby";
+  $("lobby-copy").textContent = host
+    ? "Share the QR code. Shuffle teams when the people who are here have joined."
+    : lateJoin
+      ? "The game is underway. Enter your first and last name and we’ll add you to the smallest team."
+      : "Hang tight while the host gathers everyone and shuffles the teams.";
   if (host) {
     const joinUrl = `${location.origin}${location.pathname}?room=${roomCode}`;
     $("join-qr").src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(joinUrl)}`;
@@ -277,7 +282,7 @@ function renderBoard() {
       tile.disabled = !host || done;
       tile.setAttribute("aria-label", `${round.title}, ${q.points} points${done ? ", completed" : ""}`);
       if (host && !done) tile.addEventListener("click", async () => {
-        await update(ref(db, statePath()), { currentQuestion: String(qIndex), phase: "ready" });
+        await update(ref(db, statePath()), { currentQuestion: String(qIndex), phase: "question" });
       });
       column.append(tile);
     });
@@ -315,9 +320,9 @@ function renderGame() {
   const ctrl = $("host-game-button"); ctrl.hidden = !host;
   if (host) {
     ctrl.disabled = room.phase === "reveal" && !answerKey[String(qIndex)];
-    ctrl.textContent = room.phase === "question" ? "Reveal & review answers" : room.phase === "reveal" ? "Score & return to board" : "Open question";
+    ctrl.textContent = room.phase === "reveal" ? "Score & return to board" : "Reveal & review answers";
     ctrl.onclick = async () => {
-      if (room.phase === "question") {
+      if (room.phase === "question" || room.phase === "ready") {
         await update(ref(db, statePath()), { phase: "reveal" });
       } else if (room.phase === "reveal") {
         const scores = gradeQuestion(qIndex, answers);
@@ -325,15 +330,15 @@ function renderGame() {
       } else await update(ref(db, statePath()), { phase: "question" });
     };
   }
-  renderAnswerForm(q, room.phase);
+  renderAnswerForm(q, room.phase === "ready" ? "question" : room.phase);
   if (host && room.phase === "reveal") renderAnswerReview(qIndex, answers);
 }
 function renderRoom() {
   notice("");
   if (room.phase === "lobby") { renderLobby(); return; }
-  if (room.phase === "board") { renderBoard(); return; }
-  if (!host && !room.players?.[user.uid]) { show("home"); notice("This room has started. Ask the host for help joining."); return; }
   if (room.phase === "finished") { show("finished"); renderScoreboard($("final-scoreboard"), room.scores || {}); $("clear-finished").hidden = !host; return; }
+  if (!host && !room.players?.[user.uid]) { renderLobby(); return; }
+  if (room.phase === "board") { renderBoard(); return; }
   renderGame();
 }
 async function createRoom() {
@@ -343,14 +348,24 @@ async function createRoom() {
   await set(ref(db, statePath()), { hostUid: user.uid, phase: "lobby", currentQuestion: "-1", createdAt: Date.now(), players: {}, scores });
   $("join-card").hidden = false; startListening();
 }
+function smallestTeam(players = {}) {
+  const counts = Object.fromEntries(TEAM_NAMES.map((team) => [team, 0]));
+  Object.values(players).forEach((player) => { if (player.team && Object.hasOwn(counts, player.team)) counts[player.team]++; });
+  return TEAM_NAMES.reduce((smallest, team) => counts[team] < counts[smallest] ? team : smallest, TEAM_NAMES[0]);
+}
 async function joinRoom(code, nickname) {
   const normalized = String(code).toUpperCase().trim();
   if (!safeCode(normalized)) { notice("Enter the six-letter room code shown by the host."); return; }
-  if (!/^[\p{L}\p{N} _-]{1,20}$/u.test(nickname.trim())) { notice("Use 1–20 letters, numbers, spaces, hyphens, or underscores for your nickname."); return; }
+  const fullName = nickname.trim().replace(/\s+/g, " ");
+  if (!/^[\p{L}\p{M} .'-]{3,50}$/u.test(fullName) || fullName.split(" ").length < 2) { notice("Enter your first and last name (up to 50 characters)."); return; }
   const snap = await get(ref(db, `rooms/${normalized}/state`));
-  if (!snap.exists() || snap.val().phase !== "lobby") { notice("That room isn't open. Check the code with the host."); return; }
+  const state = snap.val();
+  if (!state || !["lobby", "board", "ready", "question", "reveal"].includes(state.phase)) { notice("That room isn't open for joining. Check the code with the host."); return; }
   roomCode = normalized; host = false;
-  await set(ref(db, `${statePath()}/players/${user.uid}`), { nickname: nickname.trim(), team: "", joinedAt: Date.now() });
+  if (!state.players?.[user.uid]) {
+    const team = state.phase === "lobby" ? "" : smallestTeam(state.players || {});
+    await set(ref(db, `${statePath()}/players/${user.uid}`), { nickname: fullName, team, joinedAt: Date.now() });
+  }
   startListening();
 }
 async function shuffleTeams() {
@@ -391,7 +406,7 @@ $("join-form").addEventListener("submit", async (e) => {
   if (!safeCode(code)) { notice("Enter the six-letter room code shown by the host."); return; }
   try {
     const snap = await get(ref(db, `rooms/${code}/state`));
-    if (!snap.exists() || snap.val().phase !== "lobby") { notice("That room isn't open. Check the code with the host."); return; }
+    if (!snap.exists() || !["lobby", "board", "ready", "question", "reveal"].includes(snap.val().phase)) { notice("That room isn't open for joining. Check the code with the host."); return; }
     roomCode = code; host = false; startListening();
   } catch { notice("Couldn't find that room. Please try again."); }
 });

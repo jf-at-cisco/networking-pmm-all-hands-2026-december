@@ -7,25 +7,49 @@
           ".read": "auth != null",
           ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid) || data.child('hostUid').val() === auth.uid)",
           ".validate": "newData.hasChildren(['hostUid', 'phase', 'currentQuestion', 'createdAt', 'scores'])",
-          "hostUid": { ".validate": "newData.isString() && newData.val().length > 0" },
-          "phase": { ".validate": "newData.isString() && (newData.val() === 'lobby' || newData.val() === 'board' || newData.val() === 'ready' || newData.val() === 'question' || newData.val() === 'reveal' || newData.val() === 'finished')" },
-          "currentQuestion": { ".validate": "newData.isString() && (newData.val() === '-1' || newData.val().matches(/^[0-9]{1,2}$/))" },
-          "createdAt": { ".validate": "newData.isNumber()" },
+          "hostUid": {
+            ".validate": "newData.isString() && newData.val().length > 0"
+          },
+          "phase": {
+            ".validate": "newData.isString() && (newData.val() === 'lobby' || newData.val() === 'board' || newData.val() === 'ready' || newData.val() === 'question' || newData.val() === 'reveal' || newData.val() === 'finished')"
+          },
+          "currentQuestion": {
+            ".validate": "newData.isString() && (newData.val() === '-1' || newData.val().matches(/^[0-9]{1,2}$/))"
+          },
+          "createdAt": {
+            ".validate": "newData.isNumber()"
+          },
           "scores": {
-            "$team": { ".validate": "newData.isNumber()" }
+            "$team": {
+              ".validate": "newData.isNumber()"
+            }
           },
           "players": {
             "$uid": {
-              ".write": "auth != null && (auth.uid === root.child('rooms').child($room).child('state').child('hostUid').val() || (auth.uid === $uid && !data.exists() && newData.child('team').val() === ''))",
+              ".write": "auth != null && (auth.uid === root.child('rooms').child($room).child('state').child('hostUid').val() || (auth.uid === $uid && !data.exists() && ((root.child('rooms').child($room).child('state').child('phase').val() === 'lobby' && newData.child('team').val() === '') || ((root.child('rooms').child($room).child('state').child('phase').val() === 'board' || root.child('rooms').child($room).child('state').child('phase').val() === 'ready' || root.child('rooms').child($room).child('state').child('phase').val() === 'question' || root.child('rooms').child($room).child('state').child('phase').val() === 'reveal') && (newData.child('team').val() === 'Bright Lights, Secure Bytes' || newData.child('team').val() === 'Fa-la-la-LAN' || newData.child('team').val() === 'Merry, Bright & Quantum-Safe' || newData.child('team').val() === 'TLS the Season' || newData.child('team').val() === 'DNS and Chill')))))",
               ".validate": "newData.hasChildren(['nickname', 'team', 'joinedAt'])",
-              "nickname": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" },
-              "team": { ".validate": "newData.isString() && newData.val().length <= 40" },
-              "joinedAt": { ".validate": "newData.isNumber()" },
-              "$other": { ".validate": false }
+              "nickname": {
+                ".validate": "newData.isString() && newData.val().length >= 3 && newData.val().length <= 50"
+              },
+              "team": {
+                ".validate": "newData.isString() && newData.val().length <= 40"
+              },
+              "joinedAt": {
+                ".validate": "newData.isNumber()"
+              },
+              "$other": {
+                ".validate": false
+              }
             }
           },
-          "completedQuestions": { "$q": { ".validate": "newData.isBoolean()" } },
-          "$other": { ".validate": false }
+          "completedQuestions": {
+            "$q": {
+              ".validate": "newData.isBoolean()"
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
         },
         "answers": {
           ".read": "auth != null && auth.uid === root.child('rooms').child($room).child('state').child('hostUid').val()",
@@ -34,7 +58,27 @@
               ".read": "auth != null && (auth.uid === $uid || auth.uid === root.child('rooms').child($room).child('state').child('hostUid').val())",
               ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($room).child('state').child('players').child($uid).exists() && root.child('rooms').child($room).child('state').child('phase').val() === 'question' && root.child('rooms').child($room).child('state').child('currentQuestion').val() === $question && !data.exists()",
               ".validate": "newData.hasChildren(['submittedAt']) && newData.child('submittedAt').isNumber() && ((newData.hasChild('answer') && newData.child('answer').isString() && newData.child('answer').val().length <= 80 && !newData.hasChild('song') && !newData.hasChild('artist') && !newData.hasChild('movie') && !newData.hasChild('fact')) || (newData.hasChild('song') && newData.child('song').isString() && newData.child('song').val().length <= 80 && newData.hasChild('artist') && newData.child('artist').isString() && newData.child('artist').val().length <= 80 && !newData.hasChild('answer') && !newData.hasChild('movie') && !newData.hasChild('fact')) || (newData.hasChild('movie') && newData.child('movie').isString() && newData.child('movie').val().length <= 80 && newData.hasChild('fact') && newData.child('fact').isString() && newData.child('fact').val().length <= 80 && !newData.hasChild('answer') && !newData.hasChild('song') && !newData.hasChild('artist'))) && newData.child('submittedAt').isNumber()",
-              "$other": { ".validate": false }
+              "$other": {
+                ".validate": false
+              },
+              "submittedAt": {
+                ".validate": "newData.isNumber()"
+              },
+              "answer": {
+                ".validate": "newData.isString() && newData.val().length <= 80"
+              },
+              "song": {
+                ".validate": "newData.isString() && newData.val().length <= 80"
+              },
+              "artist": {
+                ".validate": "newData.isString() && newData.val().length <= 80"
+              },
+              "movie": {
+                ".validate": "newData.isString() && newData.val().length <= 80"
+              },
+              "fact": {
+                ".validate": "newData.isString() && newData.val().length <= 80"
+              }
             }
           }
         },
