@@ -9,7 +9,7 @@
           ".validate": "newData.hasChildren(['hostUid', 'phase', 'currentQuestion', 'createdAt', 'players', 'scores'])",
           "hostUid": { ".validate": "newData.isString() && newData.val().length > 0" },
           "phase": { ".validate": "newData.isString() && (newData.val() === 'lobby' || newData.val() === 'board' || newData.val() === 'ready' || newData.val() === 'question' || newData.val() === 'reveal' || newData.val() === 'finished')" },
-          "currentQuestion": { ".validate": "newData.isString() && newData.val().matches(/^-1$|^[0-9]{1,2}$/)" },
+          "currentQuestion": { ".validate": "newData.isString() && (newData.val() === '-1' || newData.val().matches(/^[0-9]{1,2}$/))" },
           "createdAt": { ".validate": "newData.isNumber()" },
           "scores": {
             "$team": { ".validate": "newData.isNumber()" }
@@ -19,7 +19,7 @@
               ".write": "auth != null && (auth.uid === root.child('rooms').child($room).child('state').child('hostUid').val() || (auth.uid === $uid && !data.exists() && newData.child('team').val() === ''))",
               ".validate": "newData.hasChildren(['nickname', 'team', 'joinedAt'])",
               "nickname": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" },
-              "team": { ".validate": "newData.isString() && newData.val().length <= 24" },
+              "team": { ".validate": "newData.isString() && newData.val().length <= 40" },
               "joinedAt": { ".validate": "newData.isNumber()" },
               "$other": { ".validate": false }
             }
